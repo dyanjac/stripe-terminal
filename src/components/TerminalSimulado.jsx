@@ -2,12 +2,15 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { loadStripeTerminal } from '@stripe/terminal-js';
 import './TerminalSimulado.css';
 
+const LAST_READER_KEY = 'stripe_terminal_last_reader';
+
 const TerminalSimulado = () => {
     const [terminal, setTerminal] = useState(null);
     const [status, setStatus] = useState('inicializando'); // inicializando, listo, buscando, conectado, procesando, completado
     const [readers, setReaders] = useState([]);
     const [connectedReader, setConnectedReader] = useState(null);
     const [logs, setLogs] = useState([]);
+    const [logsCollapsed, setLogsCollapsed] = useState(false);
     const [paymentResult, setPaymentResult] = useState(null);
     const terminalInitialized = useRef(false);
 
@@ -15,6 +18,103 @@ const TerminalSimulado = () => {
     const addLog = useCallback((msg, type = 'info') => {
         setLogs(prev => [{ id: Date.now(), msg, type, time: new Date().toLocaleTimeString() }, ...prev].slice(0, 50));
     }, []);
+
+    const saveLastReader = useCallback((reader) => {
+        try {
+            const payload = {
+                id: reader?.id ?? null,
+                serial_number: reader?.serial_number ?? null,
+                label: reader?.label ?? null,
+            };
+            localStorage.setItem(LAST_READER_KEY, JSON.stringify(payload));
+        } catch {
+            addLog('No se pudo guardar el último lector.', 'warning');
+        }
+    }, [addLog]);
+
+    const tryAutoReconnect = useCallback(async (instance) => {
+        try {
+            const raw = localStorage.getItem(LAST_READER_KEY);
+            if (!raw) {
+                setStatus('listo');
+                return;
+            }
+
+            let savedReader = null;
+            try {
+                savedReader = JSON.parse(raw);
+            } catch {
+                localStorage.removeItem(LAST_READER_KEY);
+                addLog('No se pudo leer el lector guardado. Se limpió localStorage.', 'warning');
+                setStatus('listo');
+                return;
+            }
+
+            setStatus('buscando');
+            addLog('Intentando auto-reconexión al último lector...', 'process');
+
+            const { discoveredReaders, error } = await instance.discoverReaders({ simulated: true });
+            if (error) {
+                addLog('Auto-reconexión: error al descubrir lectores: ' + error.message, 'error');
+                setStatus('listo');
+                return;
+            }
+
+            const list = discoveredReaders ?? [];
+            setReaders(list);
+
+            const match = list.find((reader) =>
+                (savedReader?.id && reader.id === savedReader.id) ||
+                (savedReader?.serial_number && reader.serial_number === savedReader.serial_number) ||
+                (savedReader?.label && reader.label === savedReader.label)
+            );
+
+            if (!match) {
+                addLog('Auto-reconexión: lector guardado no encontrado.', 'warning');
+                setStatus('listo');
+                return;
+            }
+
+            setStatus('conectando');
+            const { reader: connected, error: connectError } = await instance.connectReader(match);
+
+            if (connectError) {
+                addLog('Auto-reconexión fallida: ' + connectError.message, 'error');
+                setStatus('listo');
+                return;
+            }
+
+            setConnectedReader(connected);
+            setStatus('conectado');
+            saveLastReader(connected);
+            addLog('Auto-reconexión exitosa.', 'success');
+
+            instance.setSimulatorConfiguration({
+                testCardNumber: '4242424242424242',
+            });
+            addLog('Simulador configurado con tarjeta de prueba 4242...', 'info');
+        } catch (err) {
+            addLog('Auto-reconexión: error inesperado: ' + (err?.message || err), 'error');
+            setStatus('listo');
+        }
+    }, [addLog, saveLastReader]);
+
+    const disconnect = useCallback(async () => {
+        if (!terminal) return;
+
+        try {
+            await terminal.disconnectReader();
+        } catch (err) {
+            addLog('Error al desconectar: ' + (err?.message || err), 'error');
+        } finally {
+            localStorage.removeItem(LAST_READER_KEY);
+            setConnectedReader(null);
+            setReaders([]);
+            setPaymentResult(null);
+            setStatus('listo');
+            addLog('Lector desconectado. Listo para buscar lectores.', 'info');
+        }
+    }, [terminal, addLog]);
 
     // 1. Inicializar Stripe Terminal
     useEffect(() => {
@@ -45,8 +145,8 @@ const TerminalSimulado = () => {
                 });
 
                 setTerminal(instance);
-                setStatus('listo');
                 addLog('Terminal inicializada correctamente.', 'success');
+                await tryAutoReconnect(instance);
             } catch (err) {
                 addLog('Error al inicializar Terminal: ' + err.message, 'error');
                 setStatus('error');
@@ -54,7 +154,7 @@ const TerminalSimulado = () => {
         };
 
         init();
-    }, [addLog]);
+    }, [addLog, tryAutoReconnect]);
 
     // 2. Descubrir lectores simulados
 const discoverReaders = async () => {
@@ -92,6 +192,7 @@ const discoverReaders = async () => {
 
     // 3. Conectar a un lector
     const connectToReader = async (reader) => {
+        if (!terminal) return;
         setStatus('conectando');
         addLog(`Conectando a ${reader.label}...`, 'process');
 
@@ -104,11 +205,12 @@ const discoverReaders = async () => {
             } else {
                 setConnectedReader(connected);
                 setStatus('conectado');
+                saveLastReader(connected);
                 addLog('Lector conectado con éxito.', 'success');
 
                 // 4. Configurar Simulador (Card Present simulation)
                 terminal.setSimulatorConfiguration({
-                    testCardNumber: "4242424242424242",
+                    testCardNumber: '4242424242424242',
                 });
                 addLog('Simulador configurado con tarjeta de prueba 4242...', 'info');
             }
@@ -117,6 +219,11 @@ const discoverReaders = async () => {
             setStatus('lectores_encontrados');
         }
     };
+
+    const batteryLevel = connectedReader?.battery_level;
+    const batteryText = typeof batteryLevel === 'number'
+        ? `${Math.round(batteryLevel * 100)}%`
+        : 'N/D';
 
     // 5. Flujo de Pago
     const startPaymentFlow = async () => {
@@ -195,9 +302,10 @@ const discoverReaders = async () => {
                     {status === 'conectado' && (
                         <div className="connected-info">
                             <div className="info-card glass">
-                                <p><strong>Lector:</strong> {connectedReader.label}</p>
-                                <p><strong>Batería:</strong> {Math.round(connectedReader.battery_level * 100)}%</p>
+                                <p><strong>Lector:</strong> {connectedReader?.label}</p>
+                                <p><strong>Batería:</strong> {batteryText}</p>
                                 <button onClick={startPaymentFlow}>Procesar Pago $10.00</button>
+                                <button className="secondary" onClick={disconnect}>Desconectar</button>
                             </div>
                         </div>
                     )}
@@ -218,9 +326,19 @@ const discoverReaders = async () => {
                         </div>
                     )}
                 </section>
+            </main>
 
-                <section className="terminal-logs glass">
-                    <div className="logs-header">Actividad del Sistema</div>
+            <section className={`terminal-logs glass ${logsCollapsed ? 'collapsed' : ''}`}>
+                <div className="logs-header">
+                    <span>Actividad del Sistema</span>
+                    <button
+                        className="secondary logs-toggle"
+                        onClick={() => setLogsCollapsed((prev) => !prev)}
+                    >
+                        {logsCollapsed ? 'Mostrar' : 'Ocultar'}
+                    </button>
+                </div>
+                {!logsCollapsed && (
                     <div className="logs-body">
                         {logs.length === 0 && <p className="empty-logs">Sin actividad reciente...</p>}
                         {logs.map(log => (
@@ -230,8 +348,8 @@ const discoverReaders = async () => {
                             </div>
                         ))}
                     </div>
-                </section>
-            </main>
+                )}
+            </section>
         </div>
     );
 };

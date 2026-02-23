@@ -60,7 +60,7 @@
 
 .terminal-content {
     display: grid;
-    grid-template-columns: 1.2fr 1fr;
+    grid-template-columns: 1fr;
     gap: 2rem;
 }
 
@@ -112,6 +112,7 @@
     flex-direction: column;
     overflow: hidden;
     border-radius: 16px;
+    width: 100%;
 }
 
 .logs-header {
@@ -121,6 +122,19 @@
     font-size: 0.85rem;
     font-weight: 600;
     color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.terminal-logs.collapsed {
+    height: auto;
+}
+
+.logs-toggle {
+    padding: 0.45rem 0.85rem;
+    font-size: 0.75rem;
 }
 
 .logs-body {
