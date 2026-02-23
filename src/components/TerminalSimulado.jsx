@@ -144,7 +144,7 @@ const TerminalSimulado = () => {
             saveLastReader(connected);
             addLog('Auto-reconexión exitosa.', 'success');
 
-            if (activeProfile.simulated) {
+            if (IS_DEV && activeProfile.simulated) {
                 instance.setSimulatorConfiguration({
                     testCardNumber: '4242424242424242',
                 });
@@ -271,7 +271,7 @@ const discoverReaders = async () => {
                 addLog('Lector conectado con éxito.', 'success');
 
                 // 4. Configurar Simulador (Card Present simulation)
-                if (activeProfile.simulated) {
+                if (IS_DEV && activeProfile.simulated) {
                     terminal.setSimulatorConfiguration({
                         testCardNumber: '4242424242424242',
                     });
