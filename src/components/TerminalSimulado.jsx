@@ -12,11 +12,20 @@ const TerminalSimulado = () => {
     const [logs, setLogs] = useState([]);
     const [logsCollapsed, setLogsCollapsed] = useState(false);
     const [paymentResult, setPaymentResult] = useState(null);
+    const [showPaymentIntentForm, setShowPaymentIntentForm] = useState(false);
+    const [paymentIntentDraft, setPaymentIntentDraft] = useState({
+        amount: '1000',
+        currency: 'usd',
+    });
     const terminalInitialized = useRef(false);
 
     // Helper para logs
     const addLog = useCallback((msg, type = 'info') => {
         setLogs(prev => [{ id: Date.now(), msg, type, time: new Date().toLocaleTimeString() }, ...prev].slice(0, 50));
+    }, []);
+
+    const clearLogs = useCallback(() => {
+        setLogs([]);
     }, []);
 
     const saveLastReader = useCallback((reader) => {
@@ -111,6 +120,7 @@ const TerminalSimulado = () => {
             setConnectedReader(null);
             setReaders([]);
             setPaymentResult(null);
+            setShowPaymentIntentForm(false);
             setStatus('listo');
             addLog('Lector desconectado. Listo para buscar lectores.', 'info');
         }
@@ -140,6 +150,7 @@ const TerminalSimulado = () => {
                     onUnexpectedReaderDisconnect: () => {
                         addLog('Lector desconectado inesperadamente', 'error');
                         setConnectedReader(null);
+                        setShowPaymentIntentForm(false);
                         setStatus('listo');
                     },
                 });
@@ -225,12 +236,45 @@ const discoverReaders = async () => {
         ? `${Math.round(batteryLevel * 100)}%`
         : 'N/D';
 
+    const openPaymentIntentForm = useCallback(() => {
+        setPaymentResult(null);
+        setShowPaymentIntentForm(true);
+        addLog('Edita y confirma los datos de la intención de pago.', 'info');
+    }, [addLog]);
+
+    const cancelPaymentIntentForm = useCallback(() => {
+        setShowPaymentIntentForm(false);
+        addLog('Edición de intención de pago cancelada.', 'warning');
+    }, [addLog]);
+
+    const updatePaymentIntentDraft = useCallback((field, value) => {
+        setPaymentIntentDraft((prev) => ({
+            ...prev,
+            [field]: value,
+        }));
+    }, []);
+
     // 5. Flujo de Pago
-    const startPaymentFlow = async () => {
+    const startPaymentFlow = async ({ amount, currency }) => {
         if (!terminal || !connectedReader) return;
+
+        const parsedAmount = Number.parseInt(amount, 10);
+        const normalizedCurrency = String(currency || '').trim().toLowerCase();
+
+        if (!Number.isInteger(parsedAmount) || parsedAmount <= 0) {
+            addLog('Monto inválido. Debe ser un entero mayor a 0 (en centavos).', 'error');
+            return;
+        }
+
+        if (!normalizedCurrency) {
+            addLog('Moneda inválida. Ingresa una moneda como "usd".', 'error');
+            return;
+        }
+
+        setShowPaymentIntentForm(false);
         setStatus('procesando');
         setPaymentResult(null);
-        addLog('Iniciando flujo de pago...', 'process');
+        addLog(`Iniciando flujo de pago (${parsedAmount} ${normalizedCurrency})...`, 'process');
 
         try {
             // a) Crear PaymentIntent en Backend
@@ -238,7 +282,7 @@ const discoverReaders = async () => {
             const response = await fetch('/api/payments/create_intent', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ amount: 1000, currency: 'usd' }) // Ejemplo: $10.00
+                body: JSON.stringify({ amount: parsedAmount, currency: normalizedCurrency })
             });
             const { clientSecret } = await response.json();
 
@@ -269,6 +313,11 @@ const discoverReaders = async () => {
             addLog('Error en el pago: ' + err.message, 'error');
             setStatus('conectado');
         }
+    };
+
+    const confirmPaymentIntent = async (event) => {
+        event.preventDefault();
+        await startPaymentFlow(paymentIntentDraft);
     };
 
     return (
@@ -304,7 +353,39 @@ const discoverReaders = async () => {
                             <div className="info-card glass">
                                 <p><strong>Lector:</strong> {connectedReader?.label}</p>
                                 <p><strong>Batería:</strong> {batteryText}</p>
-                                <button onClick={startPaymentFlow}>Procesar Pago $10.00</button>
+                                {showPaymentIntentForm ? (
+                                    <form className="payment-intent-form" onSubmit={confirmPaymentIntent}>
+                                        <div className="form-row">
+                                            <label htmlFor="amount">Monto (centavos)</label>
+                                            <input
+                                                id="amount"
+                                                type="number"
+                                                min="1"
+                                                step="1"
+                                                value={paymentIntentDraft.amount}
+                                                onChange={(e) => updatePaymentIntentDraft('amount', e.target.value)}
+                                            />
+                                        </div>
+                                        <div className="form-row">
+                                            <label htmlFor="currency">Moneda</label>
+                                            <input
+                                                id="currency"
+                                                type="text"
+                                                maxLength={10}
+                                                value={paymentIntentDraft.currency}
+                                                onChange={(e) => updatePaymentIntentDraft('currency', e.target.value)}
+                                            />
+                                        </div>
+                                        <div className="form-actions">
+                                            <button type="submit">Confirmar y Procesar Pago</button>
+                                            <button type="button" className="secondary" onClick={cancelPaymentIntentForm}>
+                                                Cancelar
+                                            </button>
+                                        </div>
+                                    </form>
+                                ) : (
+                                    <button onClick={openPaymentIntentForm}>Procesar Pago</button>
+                                )}
                                 <button className="secondary" onClick={disconnect}>Desconectar</button>
                             </div>
                         </div>
@@ -331,12 +412,20 @@ const discoverReaders = async () => {
             <section className={`terminal-logs glass ${logsCollapsed ? 'collapsed' : ''}`}>
                 <div className="logs-header">
                     <span>Actividad del Sistema</span>
-                    <button
-                        className="secondary logs-toggle"
-                        onClick={() => setLogsCollapsed((prev) => !prev)}
-                    >
-                        {logsCollapsed ? 'Mostrar' : 'Ocultar'}
-                    </button>
+                    <div className="logs-actions">
+                        <button
+                            className="secondary logs-toggle"
+                            onClick={clearLogs}
+                        >
+                            Limpiar
+                        </button>
+                        <button
+                            className="secondary logs-toggle"
+                            onClick={() => setLogsCollapsed((prev) => !prev)}
+                        >
+                            {logsCollapsed ? 'Mostrar' : 'Ocultar'}
+                        </button>
+                    </div>
                 </div>
                 {!logsCollapsed && (
                     <div className="logs-body">
