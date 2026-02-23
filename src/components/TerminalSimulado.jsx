@@ -15,6 +15,7 @@ const TerminalSimulado = () => {
     const [showPaymentIntentForm, setShowPaymentIntentForm] = useState(false);
     const [paymentIntentDraft, setPaymentIntentDraft] = useState({
         amount: '1000',
+        amountDisplay: '10.00',
         currency: 'usd',
     });
     const terminalInitialized = useRef(false);
@@ -254,6 +255,34 @@ const discoverReaders = async () => {
         }));
     }, []);
 
+    const updateAmountFromDisplay = useCallback((value) => {
+        const normalized = value.replace(',', '.').replace(/[^\d.]/g, '');
+        const firstDot = normalized.indexOf('.');
+        const cleaned = firstDot === -1
+            ? normalized
+            : `${normalized.slice(0, firstDot + 1)}${normalized.slice(firstDot + 1).replace(/\./g, '')}`;
+
+        const parsed = Number.parseFloat(cleaned);
+        const cents = Number.isFinite(parsed) ? String(Math.round(parsed * 100)) : '';
+
+        setPaymentIntentDraft((prev) => ({
+            ...prev,
+            amountDisplay: cleaned,
+            amount: cents,
+        }));
+    }, []);
+
+    const normalizeAmountDisplay = useCallback(() => {
+        setPaymentIntentDraft((prev) => {
+            const parsed = Number.parseFloat(prev.amountDisplay);
+            if (!Number.isFinite(parsed)) return prev;
+            return {
+                ...prev,
+                amountDisplay: parsed.toFixed(2),
+            };
+        });
+    }, []);
+
     // 5. Flujo de Pago
     const startPaymentFlow = async ({ amount, currency }) => {
         if (!terminal || !connectedReader) return;
@@ -262,7 +291,7 @@ const discoverReaders = async () => {
         const normalizedCurrency = String(currency || '').trim().toLowerCase();
 
         if (!Number.isInteger(parsedAmount) || parsedAmount <= 0) {
-            addLog('Monto inválido. Debe ser un entero mayor a 0 (en centavos).', 'error');
+            addLog('Monto inválido. Ingresa un valor mayor a 0.', 'error');
             return;
         }
 
@@ -320,6 +349,21 @@ const discoverReaders = async () => {
         await startPaymentFlow(paymentIntentDraft);
     };
 
+    const centsValue = Number.parseInt(paymentIntentDraft.amount, 10);
+    const hasValidCents = Number.isInteger(centsValue) && centsValue >= 0;
+    const currencyCode = String(paymentIntentDraft.currency || 'usd').trim().toUpperCase();
+    let formattedAmountPreview = '--';
+    if (hasValidCents) {
+        try {
+            formattedAmountPreview = new Intl.NumberFormat('en-US', {
+                style: 'currency',
+                currency: currencyCode || 'USD',
+            }).format(centsValue / 100);
+        } catch {
+            formattedAmountPreview = `${(centsValue / 100).toFixed(2)} ${currencyCode || 'USD'}`;
+        }
+    }
+
     return (
         <div className="terminal-container glass">
             <header className="terminal-header">
@@ -359,12 +403,18 @@ const discoverReaders = async () => {
                                             <label htmlFor="amount">Monto (centavos)</label>
                                             <input
                                                 id="amount"
-                                                type="number"
-                                                min="1"
-                                                step="1"
-                                                value={paymentIntentDraft.amount}
-                                                onChange={(e) => updatePaymentIntentDraft('amount', e.target.value)}
+                                                type="text"
+                                                inputMode="decimal"
+                                                placeholder="0.00"
+                                                value={paymentIntentDraft.amountDisplay}
+                                                onChange={(e) => updateAmountFromDisplay(e.target.value)}
+                                                onBlur={normalizeAmountDisplay}
                                             />
+                                            <small className="amount-preview">
+                                                {hasValidCents
+                                                    ? `Monto: ${formattedAmountPreview} | Interno: ${centsValue} centavos`
+                                                    : 'Ingresa un monto válido. Ejemplo: 300 o 300.00'}
+                                            </small>
                                         </div>
                                         <div className="form-row">
                                             <label htmlFor="currency">Moneda</label>
