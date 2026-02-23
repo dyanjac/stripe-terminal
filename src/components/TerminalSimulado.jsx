@@ -1,8 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { loadStripeTerminal } from '@stripe/terminal-js';
+import { DEFAULT_TERMINAL_PROFILE, terminalProfiles, terminalProfilesByKey } from '../config/terminalProfiles';
 import './TerminalSimulado.css';
 
 const LAST_READER_KEY = 'stripe_terminal_last_reader';
+const PROFILE_STORAGE_KEY = 'stripe_terminal_profile';
+const IS_DEV = import.meta.env.DEV;
 
 const TerminalSimulado = () => {
     const [terminal, setTerminal] = useState(null);
@@ -18,7 +21,27 @@ const TerminalSimulado = () => {
         amountDisplay: '10.00',
         currency: 'usd',
     });
+    const [profileKey, setProfileKey] = useState(() => {
+        try {
+            const saved = localStorage.getItem(PROFILE_STORAGE_KEY);
+            if (saved && terminalProfilesByKey[saved]) return saved;
+        } catch {
+            // ignore localStorage errors
+        }
+        return DEFAULT_TERMINAL_PROFILE;
+    });
     const terminalInitialized = useRef(false);
+    const activeProfile = terminalProfilesByKey[profileKey] || terminalProfilesByKey[DEFAULT_TERMINAL_PROFILE];
+
+    const getDiscoverConfig = useCallback((profile) => {
+        if (profile?.simulated) return { simulated: true };
+        return { discoveryMethod: profile?.discoveryMethod };
+    }, []);
+
+    const getConnectConfig = useCallback((profile) => {
+        if (profile?.locationId) return { locationId: profile.locationId };
+        return undefined;
+    }, []);
 
     // Helper para logs
     const addLog = useCallback((msg, type = 'info') => {
@@ -35,11 +58,27 @@ const TerminalSimulado = () => {
                 id: reader?.id ?? null,
                 serial_number: reader?.serial_number ?? null,
                 label: reader?.label ?? null,
+                profileKey,
             };
             localStorage.setItem(LAST_READER_KEY, JSON.stringify(payload));
         } catch {
             addLog('No se pudo guardar el último lector.', 'warning');
         }
+    }, [addLog, profileKey]);
+
+    const changeProfile = useCallback((nextProfileKey) => {
+        if (!terminalProfilesByKey[nextProfileKey]) return;
+        setProfileKey(nextProfileKey);
+
+        try {
+            localStorage.setItem(PROFILE_STORAGE_KEY, nextProfileKey);
+        } catch {
+            addLog('No se pudo persistir el perfil seleccionado.', 'warning');
+        }
+
+        setReaders([]);
+        setStatus((prev) => (prev === 'conectado' || prev === 'procesando' || prev === 'completado' ? prev : 'listo'));
+        addLog(`Perfil activo: ${terminalProfilesByKey[nextProfileKey].label}`, 'info');
     }, [addLog]);
 
     const tryAutoReconnect = useCallback(async (instance) => {
@@ -60,10 +99,17 @@ const TerminalSimulado = () => {
                 return;
             }
 
-            setStatus('buscando');
-            addLog('Intentando auto-reconexión al último lector...', 'process');
+            if (!savedReader?.serial_number) {
+                addLog('Auto-reconexión: no hay serial_number guardado.', 'warning');
+                setStatus('listo');
+                return;
+            }
 
-            const { discoveredReaders, error } = await instance.discoverReaders({ simulated: true });
+            setStatus('buscando');
+            addLog(`Intentando auto-reconexión con perfil ${activeProfile.label}...`, 'process');
+
+            const discoverConfig = getDiscoverConfig(activeProfile);
+            const { discoveredReaders, error } = await instance.discoverReaders(discoverConfig);
             if (error) {
                 addLog('Auto-reconexión: error al descubrir lectores: ' + error.message, 'error');
                 setStatus('listo');
@@ -73,20 +119,19 @@ const TerminalSimulado = () => {
             const list = discoveredReaders ?? [];
             setReaders(list);
 
-            const match = list.find((reader) =>
-                (savedReader?.id && reader.id === savedReader.id) ||
-                (savedReader?.serial_number && reader.serial_number === savedReader.serial_number) ||
-                (savedReader?.label && reader.label === savedReader.label)
-            );
+            const match = list.find((reader) => reader.serial_number === savedReader.serial_number);
 
             if (!match) {
-                addLog('Auto-reconexión: lector guardado no encontrado.', 'warning');
+                addLog('Auto-reconexión: lector guardado no encontrado por serial_number.', 'warning');
                 setStatus('listo');
                 return;
             }
 
             setStatus('conectando');
-            const { reader: connected, error: connectError } = await instance.connectReader(match);
+            const connectConfig = getConnectConfig(activeProfile);
+            const { reader: connected, error: connectError } = connectConfig
+                ? await instance.connectReader(match, connectConfig)
+                : await instance.connectReader(match);
 
             if (connectError) {
                 addLog('Auto-reconexión fallida: ' + connectError.message, 'error');
@@ -99,15 +144,17 @@ const TerminalSimulado = () => {
             saveLastReader(connected);
             addLog('Auto-reconexión exitosa.', 'success');
 
-            instance.setSimulatorConfiguration({
-                testCardNumber: '4242424242424242',
-            });
-            addLog('Simulador configurado con tarjeta de prueba 4242...', 'info');
+            if (activeProfile.simulated) {
+                instance.setSimulatorConfiguration({
+                    testCardNumber: '4242424242424242',
+                });
+                addLog('Simulador configurado con tarjeta de prueba 4242...', 'info');
+            }
         } catch (err) {
             addLog('Auto-reconexión: error inesperado: ' + (err?.message || err), 'error');
             setStatus('listo');
         }
-    }, [addLog, saveLastReader]);
+    }, [activeProfile, addLog, getConnectConfig, getDiscoverConfig, saveLastReader]);
 
     const disconnect = useCallback(async () => {
         if (!terminal) return;
@@ -168,14 +215,14 @@ const TerminalSimulado = () => {
         init();
     }, [addLog, tryAutoReconnect]);
 
-    // 2. Descubrir lectores simulados
+    // 2. Descubrir lectores por perfil
 const discoverReaders = async () => {
   if (!terminal) return;
   setStatus('buscando');
-  addLog('Buscando lectores simulados...', 'process');
+  addLog(`Buscando lectores (${activeProfile.label})...`, 'process');
 
   try {
-    const result = await terminal.discoverReaders({ simulated: true });
+    const result = await terminal.discoverReaders(getDiscoverConfig(activeProfile));
 
     // OJO: propiedad correcta
     const { discoveredReaders, error } = result;
@@ -209,7 +256,10 @@ const discoverReaders = async () => {
         addLog(`Conectando a ${reader.label}...`, 'process');
 
         try {
-            const { reader: connected, error } = await terminal.connectReader(reader);
+            const connectConfig = getConnectConfig(activeProfile);
+            const { reader: connected, error } = connectConfig
+                ? await terminal.connectReader(reader, connectConfig)
+                : await terminal.connectReader(reader);
 
             if (error) {
                 addLog('Error al conectar: ' + error.message, 'error');
@@ -221,10 +271,12 @@ const discoverReaders = async () => {
                 addLog('Lector conectado con éxito.', 'success');
 
                 // 4. Configurar Simulador (Card Present simulation)
-                terminal.setSimulatorConfiguration({
-                    testCardNumber: '4242424242424242',
-                });
-                addLog('Simulador configurado con tarjeta de prueba 4242...', 'info');
+                if (activeProfile.simulated) {
+                    terminal.setSimulatorConfiguration({
+                        testCardNumber: '4242424242424242',
+                    });
+                    addLog('Simulador configurado con tarjeta de prueba 4242...', 'info');
+                }
             }
         } catch (err) {
             addLog('Error inesperado al conectar: ' + err.message, 'error');
@@ -375,6 +427,23 @@ const discoverReaders = async () => {
 
             <main className="terminal-content">
                 <section className="controls">
+                    {IS_DEV && (
+                        <div className="profile-selector glass">
+                            <label htmlFor="terminalProfile">Perfil de terminal</label>
+                            <select
+                                id="terminalProfile"
+                                value={profileKey}
+                                onChange={(event) => changeProfile(event.target.value)}
+                            >
+                                {terminalProfiles.map((profile) => (
+                                    <option key={profile.key} value={profile.key}>
+                                        {profile.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
+
                     {status === 'listo' && (
                         <button onClick={discoverReaders}>Buscar Lectores</button>
                     )}
