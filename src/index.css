@@ -1,25 +1,36 @@
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap');
 
 :root {
-  --primary: #6366f1;
-  --secondary: #a855f7;
-  --accent: #f43f5e;
-  --bg-dark: #0f172a;
-  --bg-card: rgba(30, 41, 59, 0.7);
-  --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-  --glass-border: rgba(255, 255, 255, 0.1);
-  --success: #10b981;
-  --error: #ef4444;
-  --warning: #f59e0b;
-  
+  --color-primary: #2d7be5;
+  --color-secondary: #2ecc71;
+  --color-turquoise: #1fb6d5;
+  --color-header: #1e5faf;
+  --color-bg: #f2f4f7;
+  --color-input-bg: #f8f9fb;
+  --color-text: #1f2937;
+  --color-text-secondary: #6b7280;
+  --color-error: #e74c3c;
+  --color-success: #58d68d;
+  --color-gradient: linear-gradient(90deg, #1fb6d5 0%, #2ecc71 100%);
+  --color-card-bg: #ffffff;
+  --color-border: #dbe3ec;
+  --color-focus: rgba(45, 123, 229, 0.22);
+  --color-shadow: rgba(30, 95, 175, 0.12);
+  --warning: #1fb6d5;
+  --primary: var(--color-primary);
+  --secondary: var(--color-secondary);
+  --text-primary: var(--color-text);
+  --text-secondary: var(--color-text-secondary);
+  --success: var(--color-success);
+  --error: var(--color-error);
+  --glass-border: var(--color-border);
+
   font-family: 'Outfit', system-ui, -apple-system, sans-serif;
   line-height: 1.5;
   font-weight: 400;
 
-  color-scheme: dark;
   color: var(--text-primary);
-  background: radial-gradient(circle at top left, #1e1b4b, #0f172a);
+  background: var(--color-bg);
   background-attachment: fixed;
 
   font-synthesis: none;
@@ -35,6 +46,9 @@ body {
   align-items: center;
   min-height: 100vh;
   overflow-x: hidden;
+  background: radial-gradient(circle at top right, rgba(31, 182, 213, 0.12) 0%, var(--color-bg) 38%),
+    radial-gradient(circle at bottom left, rgba(46, 204, 113, 0.1) 0%, var(--color-bg) 45%);
+  color: var(--text-primary);
 }
 
 #root {
@@ -44,19 +58,16 @@ body {
 }
 
 h1, h2, h3 {
-  background: linear-gradient(to right, #818cf8, #c084fc);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--color-header);
   font-weight: 700;
+  margin: 0;
 }
 
 .glass {
-  background: var(--bg-card);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--color-card-bg);
   border: 1px solid var(--glass-border);
-  border-radius: 24px;
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+  border-radius: 20px;
+  box-shadow: 0 10px 24px var(--color-shadow);
 }
 
 button {
@@ -66,27 +77,67 @@ button {
   font-size: 1em;
   font-weight: 600;
   font-family: inherit;
-  background: linear-gradient(135deg, var(--primary), var(--secondary));
+  background: var(--color-gradient);
   color: white;
   cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  transition: transform 0.2s ease, filter 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+  box-shadow: 0 6px 18px rgba(46, 204, 113, 0.25);
 }
 
 button:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 15px -3px rgba(99, 102, 241, 0.4);
-  filter: brightness(1.1);
+  transform: translateY(-1px);
+  filter: brightness(0.94);
 }
 
 button:active:not(:disabled) {
-  transform: translateY(0);
+  transform: translateY(0px);
 }
 
 button:disabled {
-  background: #334155;
+  background: #c8d2df;
   cursor: not-allowed;
   opacity: 0.6;
+  box-shadow: none;
+}
+
+button.secondary {
+  background: var(--color-input-bg);
+  color: var(--color-header);
+  border-color: var(--color-border);
+  box-shadow: none;
+}
+
+button.secondary:hover:not(:disabled) {
+  background: #ecf2fa;
+  filter: none;
+}
+
+input,
+select,
+textarea {
+  background: var(--color-input-bg);
+  color: var(--text-primary);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  font: inherit;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-focus);
+}
+
+a {
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--color-header);
+  text-decoration: underline;
 }
 
 ::-webkit-scrollbar {
@@ -94,14 +145,14 @@ button:disabled {
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--bg-dark);
+  background: #e7edf5;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #334155;
+  background: #b6c5d8;
   border-radius: 10px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: #95abc4;
 }

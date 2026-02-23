@@ -25,6 +25,17 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    background: var(--color-header);
+    color: #fff;
+    border-radius: 16px;
+    padding: 1rem 1.2rem;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    box-shadow: 0 8px 20px rgba(30, 95, 175, 0.24);
+}
+
+.terminal-header h1 {
+    color: #fff;
+    font-size: 1.35rem;
 }
 
 .status-badge {
@@ -34,28 +45,33 @@
     font-weight: 700;
     letter-spacing: 0.05em;
     text-transform: uppercase;
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.3);
 }
 
 .status-badge.listo {
     color: var(--success);
     border: 1px solid var(--success);
+    background: rgba(88, 214, 141, 0.15);
 }
 
 .status-badge.conectado {
     color: var(--primary);
     border: 1px solid var(--primary);
-    background: rgba(99, 102, 241, 0.1);
+    background: rgba(45, 123, 229, 0.12);
 }
 
 .status-badge.procesando {
-    color: var(--warning);
-    border: 1px solid var(--warning);
+    color: var(--color-turquoise);
+    border: 1px solid var(--color-turquoise);
+    background: rgba(31, 182, 213, 0.12);
 }
 
 .status-badge.error {
     color: var(--error);
     border: 1px solid var(--error);
+    background: rgba(231, 76, 60, 0.12);
 }
 
 .terminal-content {
@@ -79,15 +95,19 @@
 .reader-item {
     padding: 1.2rem;
     cursor: pointer;
-    transition: all 0.2s;
+    transition: all 0.2s ease;
     display: flex;
     flex-direction: column;
     border-radius: 16px;
+    border: 1px solid var(--color-border);
+    background: var(--color-card-bg);
 }
 
 .reader-item:hover {
-    background: rgba(255, 255, 255, 0.15);
-    transform: scale(1.02);
+    background: #f6fbff;
+    transform: translateY(-1px);
+    border-color: rgba(45, 123, 229, 0.35);
+    box-shadow: 0 8px 16px rgba(30, 95, 175, 0.12);
 }
 
 .reader-item span {
@@ -124,11 +144,16 @@
 }
 
 .form-row input {
-    border: 1px solid var(--glass-border);
-    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--color-border);
+    background: var(--color-input-bg);
     color: var(--text-primary);
-    border-radius: 10px;
+    border-radius: 12px;
     padding: 0.6rem 0.75rem;
+}
+
+.form-row input:focus {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px var(--color-focus);
 }
 
 .form-actions {
@@ -148,11 +173,11 @@
 
 .logs-header {
     padding: 1rem;
-    background: rgba(255, 255, 255, 0.05);
+    background: #f0f6fd;
     border-bottom: 1px solid var(--glass-border);
     font-size: 0.85rem;
     font-weight: 600;
-    color: var(--text-secondary);
+    color: var(--color-header);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -206,14 +231,14 @@
 }
 
 .log-entry.process .log-message {
-    color: var(--primary);
+    color: var(--color-primary);
 }
 
 .spinner {
     width: 40px;
     height: 40px;
-    border: 4px solid rgba(255, 255, 255, 0.1);
-    border-top-color: var(--primary);
+    border: 4px solid rgba(45, 123, 229, 0.2);
+    border-top-color: var(--color-primary);
     border-radius: 50%;
     animation: spin 1s linear infinite;
     margin: 2rem auto;
@@ -234,7 +259,7 @@
     width: 60px;
     height: 60px;
     background: var(--success);
-    color: white;
+    color: #fff;
     border-radius: 50%;
     display: flex;
     align-items: center;
