@@ -1,0 +1,38 @@
+.app-main {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3rem;
+  padding: 2rem 0;
+}
+
+.dev-notes {
+  max-width: 800px;
+  width: 100%;
+  padding: 1.5rem 2.5rem;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+.dev-notes h3 {
+  font-size: 1.1rem;
+  margin-top: 0;
+  margin-bottom: 1rem;
+}
+
+.dev-notes ul {
+  padding-left: 1.5rem;
+  margin: 0;
+}
+
+.dev-notes li {
+  margin-bottom: 0.5rem;
+}
+
+.dev-notes code {
+  background: rgba(255, 255, 255, 0.1);
+  padding: 0.2rem 0.4rem;
+  border-radius: 4px;
+  color: var(--secondary);
+}
