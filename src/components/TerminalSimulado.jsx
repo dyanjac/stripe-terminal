@@ -57,31 +57,38 @@ const TerminalSimulado = () => {
     }, [addLog]);
 
     // 2. Descubrir lectores simulados
-    const discoverReaders = async () => {
-        if (!terminal) return;
-        setStatus('buscando');
-        addLog('Buscando lectores simulados...', 'process');
+const discoverReaders = async () => {
+  if (!terminal) return;
+  setStatus('buscando');
+  addLog('Buscando lectores simulados...', 'process');
 
-        try {
-            const config = { simulated: true };
-            const { readers, error } = await terminal.discoverReaders(config);
+  try {
+    const result = await terminal.discoverReaders({ simulated: true });
 
-            if (error) {
-                addLog('Error al buscar lectores: ' + error.message, 'error');
-                setStatus('listo');
-            } else if (readers.length === 0) {
-                addLog('No se encontraron lectores.', 'warning');
-                setStatus('listo');
-            } else {
-                setReaders(readers);
-                addLog(`Se encontraron ${readers.length} lectores.`, 'success');
-                setStatus('lectores_encontrados');
-            }
-        } catch (err) {
-            addLog('Error inesperado: ' + err.message, 'error');
-            setStatus('listo');
-        }
-    };
+    // OJO: propiedad correcta
+    const { discoveredReaders, error } = result;
+
+    if (error) {
+      addLog('Error al buscar lectores: ' + error.message, 'error');
+      setStatus('listo');
+      return;
+    }
+
+    const list = discoveredReaders ?? [];
+    if (list.length === 0) {
+      addLog('No se encontraron lectores.', 'warning');
+      setStatus('listo');
+      return;
+    }
+
+    setReaders(list);
+    addLog(`Se encontraron ${list.length} lectores.`, 'success');
+    setStatus('lectores_encontrados');
+  } catch (err) {
+    addLog('Error inesperado: ' + (err?.message || err), 'error');
+    setStatus('listo');
+  }
+};
 
     // 3. Conectar a un lector
     const connectToReader = async (reader) => {
