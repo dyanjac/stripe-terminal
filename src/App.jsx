@@ -1,10 +1,10 @@
-import TerminalSimulado from './components/TerminalSimulado'
+import TerminalPOS from './components/terminal/TerminalPOS'
 import './App.css'
 
 function App() {
   return (
     <div className="app-main">
-      <TerminalSimulado />
+      <TerminalPOS />
 
       <footer className="dev-notes glass">
         <h3>Instrucciones de Desarrollo</h3>
